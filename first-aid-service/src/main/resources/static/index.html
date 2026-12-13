@@ -10,21 +10,29 @@
     main{width:min(760px,100%);background:#fff;border:1px solid #dce6e5;border-radius:18px;box-shadow:0 12px 40px #153c3a12;overflow:hidden}
     header{padding:24px 28px;background:#e8f5f1;border-bottom:1px solid #dce6e5}h1{font-size:1.45rem;margin:0 0 6px}header p{margin:0;color:#435958}
     .notice{margin:18px 24px;padding:13px 15px;border-left:4px solid #c44728;background:#fff4ef;color:#662615;font-size:.94rem}
-    .login,.composer{padding:0 24px 20px;display:flex;gap:9px}input,textarea,button{font:inherit;border-radius:9px;border:1px solid #c8d4d3;padding:11px 12px}input{min-width:0;flex:1}button{background:#176b5e;border-color:#176b5e;color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+    .login,.composer{padding:0 24px 20px;display:flex;gap:9px}input,textarea,button,select{font:inherit;border-radius:9px;border:1px solid #c8d4d3;padding:11px 12px}input{min-width:0;flex:1}button{background:#176b5e;border-color:#176b5e;color:white;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
     #messages{height:360px;overflow:auto;padding:0 24px 18px;display:flex;flex-direction:column;gap:12px}.bubble{max-width:88%;padding:12px 15px;border-radius:14px;white-space:pre-wrap;line-height:1.45}.user{align-self:flex-end;background:#e8f5f1}.assistant{align-self:flex-start;background:#f1f3f3}.status{padding:0 24px 14px;color:#536463;min-height:24px;font-size:.9rem}
     .composer{padding-bottom:16px;align-items:flex-end;flex-wrap:wrap}.composer textarea{width:100%;resize:vertical;min-height:68px}.composer input[type=file]{flex:1 1 240px;padding:8px}.foot{padding:0 24px 22px;color:#596a69;font-size:.86rem}.hidden{display:none!important}
+    .toolbar{display:flex;justify-content:space-between;align-items:center;padding:0 24px 10px;gap:10px;flex-wrap:wrap}.model-status{font-size:.88rem;color:#435958}.resources{margin:0 24px 18px;padding:13px 15px;background:#f2f7f6;border-radius:10px;font-size:.92rem}.resources h2{font-size:1rem;margin:0 0 6px}.resources ul{padding-left:20px;margin:6px 0 0}.resources a{color:#125b52}.preview-list{display:flex;gap:8px;flex-wrap:wrap;width:100%}.preview-card{display:flex;align-items:center;gap:8px;padding:7px;border:1px solid #dce6e5;border-radius:9px;max-width:100%;font-size:.84rem}.preview-card img,.preview-card video{width:64px;height:48px;object-fit:cover;border-radius:5px}.preview-card span{overflow-wrap:anywhere;max-width:180px}.secondary{background:#fff;color:#176b5e}
   </style>
 </head>
 <body>
 <main>
   <header><h1>First Aid Assistant</h1><p>Describe what happened or attach a photo/video for cautious first-aid guidance.</p></header>
   <div class="notice"><strong>Emergency?</strong> Call your local emergency number now. Do not wait for an AI response. This assistant can be wrong and is not a diagnosis or a substitute for trained medical care.</div>
+  <aside class="resources" aria-label="Trusted first-aid resources">
+    <h2>Trusted first-aid resources</h2>
+    <ul>
+      <li><a href="https://www.indianredcross.org/ircs/program/firstaid/" target="_blank" rel="noopener noreferrer">Indian Red Cross first-aid training and guidance</a></li>
+      <li><a href="https://www.redcross.org/take-a-class/first-aid/performing-first-aid/first-aid-steps" target="_blank" rel="noopener noreferrer">American Red Cross first-aid steps</a></li>
+    </ul>
+  </aside>
   <form class="login" id="login"><input id="email" type="email" autocomplete="username" placeholder="Account email" required><input id="password" type="password" autocomplete="current-password" placeholder="Password" required><button>Sign in</button></form>
   <div id="loginStatus" class="status" aria-live="polite"></div>
   <section id="chat" class="hidden" aria-label="Chat">
-    <div style="display:flex;justify-content:flex-end;padding:0 24px 8px"><button id="signout" type="button">Sign out</button></div>
+    <div class="toolbar"><span id="modelStatus" class="model-status" role="status" aria-live="polite">Checking local model…</span><div><button id="newChat" class="secondary" type="button">New chat</button> <button id="signout" type="button">Sign out</button></div></div>
     <div id="messages" aria-live="polite"></div><div id="status" class="status"></div>
-    <form id="send" class="composer"><textarea id="message" maxlength="4000" placeholder="What happened? Share only information needed for first aid."></textarea><input id="files" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime,video/webm" multiple><button id="sendButton">Send</button></form>
+    <form id="send" class="composer"><textarea id="message" maxlength="4000" placeholder="Ask a first-aid question about an injury or sudden illness."></textarea><label for="language">Answer language</label><select id="language" name="language"><option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option><option value="es">Español</option><option value="fr">Français</option></select><input id="files" type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime,video/webm" multiple><div id="previewList" class="preview-list" aria-live="polite"></div><button id="sendButton">Send</button></form>
   </section>
   <div class="foot">Files are processed by the local service and are not saved. Avoid sharing names, faces, or other identifying details where possible.</div>
 </main>
@@ -34,6 +42,58 @@
   const statusBox = document.getElementById("status");
   const loginStatus = document.getElementById("loginStatus");
   const messages = document.getElementById("messages");
+  const fileInput = document.getElementById("files");
+  const previewList = document.getElementById("previewList");
+  let previewUrls = [];
+  const maxImageBytes = 5 * 1024 * 1024;
+  const maxVideoBytes = 20 * 1024 * 1024;
+  function clearPreviews() {
+    for (const url of previewUrls) URL.revokeObjectURL(url);
+    previewUrls = []; previewList.replaceChildren();
+  }
+  function fileSelectionError(files) {
+    const images = files.filter(file => file.type === "image/jpeg" || file.type === "image/png");
+    const videos = files.filter(file => ["video/mp4", "video/quicktime", "video/webm"].includes(file.type));
+    if (files.length > 5 || images.length > 4 || videos.length > 1 || images.length + videos.length !== files.length) return "Choose up to four JPEG/PNG images and one supported video.";
+    if (images.some(file => file.size > maxImageBytes)) return "Each image must be 5 MB or smaller.";
+    if (videos.some(file => file.size > maxVideoBytes)) return "The video must be 20 MB or smaller.";
+    return "";
+  }
+  function renderPreviews() {
+    clearPreviews();
+    const selected = Array.from(fileInput.files);
+    const problem = fileSelectionError(selected);
+    if (problem) { statusBox.textContent = problem; return; }
+    for (const file of selected) {
+      const url = URL.createObjectURL(file); previewUrls.push(url);
+      const card = document.createElement("div"); card.className = "preview-card";
+      const media = document.createElement(file.type.startsWith("image/") ? "img" : "video");
+      media.src = url; media.alt = file.type.startsWith("image/") ? "Selected image preview" : "";
+      if (media.tagName === "VIDEO") { media.controls = true; media.preload = "metadata"; }
+      const label = document.createElement("span"); label.textContent = `${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`;
+      card.append(media, label); previewList.append(card);
+    }
+  }
+  function readVideoDuration(file) {
+    return new Promise(resolve => {
+      const url = URL.createObjectURL(file); const video = document.createElement("video");
+      const timer = setTimeout(() => finish(null), 5000);
+      const finish = value => { clearTimeout(timer); URL.revokeObjectURL(url); resolve(value); };
+      video.preload = "metadata"; video.onloadedmetadata = () => finish(video.duration);
+      video.onerror = () => finish(null); video.src = url;
+    });
+  }
+  fileInput.addEventListener("change", renderPreviews);
+  async function refreshModelStatus() {
+    const indicator = document.getElementById("modelStatus");
+    indicator.textContent = "Checking local Ollama model…";
+    try {
+      const response = await fetch("/api/first-aid/status", {headers:{Authorization:`Bearer ${token}`}});
+      if (!response.ok) throw new Error("Model status unavailable.");
+      const result = await response.json(); indicator.textContent = result.message;
+      indicator.style.color = result.modelAvailable ? "#176b5e" : "#8a3b22";
+    } catch (error) { indicator.textContent = error.message; indicator.style.color = "#8a3b22"; }
+  }
   function bubble(role, text) {
     const item = document.createElement("div"); item.className = `bubble ${role}`;
     item.textContent = text; messages.appendChild(item); messages.scrollTop = messages.scrollHeight;
@@ -45,29 +105,42 @@
       if (!response.ok) throw new Error("Sign in failed. Check your account details.");
       token = (await response.json()).token; loginStatus.textContent = "";
       document.getElementById("login").classList.add("hidden"); document.getElementById("chat").classList.remove("hidden"); statusBox.textContent = "Signed in. Describe the situation; do not delay emergency care.";
+      refreshModelStatus();
     } catch (error) { loginStatus.textContent = error.message; }
   });
   document.getElementById("signout").addEventListener("click", () => {
     token = ""; history = []; messages.replaceChildren(); document.getElementById("password").value = "";
-    document.getElementById("message").value = ""; document.getElementById("files").value = "";
+    document.getElementById("message").value = ""; fileInput.value = ""; clearPreviews();
     document.getElementById("chat").classList.add("hidden"); document.getElementById("login").classList.remove("hidden");
     statusBox.textContent = "Signed out. Your chat history was cleared.";
   });
+  document.getElementById("newChat").addEventListener("click", () => {
+    history = []; messages.replaceChildren(); document.getElementById("message").value = "";
+    fileInput.value = ""; clearPreviews(); statusBox.textContent = "New first-aid chat started.";
+  });
   document.getElementById("send").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const text = document.getElementById("message").value.trim(); const fileInput = document.getElementById("files");
+    const text = document.getElementById("message").value.trim();
     if (!text && fileInput.files.length === 0) { statusBox.textContent = "Enter a description or choose a file."; return; }
-    if (fileInput.files.length > 5) { statusBox.textContent = "Choose no more than four images and one video."; return; }
+    const validationError = fileSelectionError(Array.from(fileInput.files));
+    if (validationError) { statusBox.textContent = validationError; return; }
+    const videoFile = Array.from(fileInput.files).find(file => file.type.startsWith("video/"));
+    if (videoFile) {
+      const duration = await readVideoDuration(videoFile);
+      if (duration === null || duration > 30) { statusBox.textContent = "Choose a readable video that is 30 seconds or shorter."; return; }
+    }
     const button = document.getElementById("sendButton"); button.disabled = true; statusBox.textContent = "Processing locally…";
     if (text) bubble("user", text); else bubble("user", "[Attachment only]");
-    const body = new FormData(); body.append("message", text); body.append("history", JSON.stringify(history));
+    const body = new FormData(); body.append("message", text); body.append("history", JSON.stringify(history)); body.append("language", document.getElementById("language").value);
     for (const file of fileInput.files) body.append("attachments", file);
     try {
       const response = await fetch("/api/first-aid/chat", {method:"POST", headers:{Authorization:`Bearer ${token}`}, body});
       if (response.status === 401) { token = ""; document.getElementById("chat").classList.add("hidden"); document.getElementById("login").classList.remove("hidden"); throw new Error("Your session expired. Sign in again."); }
       const result = await response.json(); if (!response.ok) throw new Error(result.message || "The request could not be processed.");
-      bubble("assistant", result.answer); history.push({role:"user",content:text || "[Attachment shared]"},{role:"assistant",content:result.answer}); history = history.slice(-8); statusBox.textContent = result.emergency ? "Emergency guidance: contact local emergency services now." : "Local model response. Use your judgment and seek qualified care.";
-      document.getElementById("message").value = ""; fileInput.value = "";
+      bubble("assistant", result.answer);
+      if (result.category !== "out_of_scope") { history.push({role:"user",content:text || "[First-aid attachment shared]"},{role:"assistant",content:result.answer}); history = history.slice(-8); }
+      statusBox.textContent = result.emergency ? "Emergency guidance: contact local emergency services now." : result.category === "out_of_scope" ? "This assistant is restricted to first aid." : "Local model response. Use your judgment and seek qualified care.";
+      document.getElementById("message").value = ""; fileInput.value = ""; clearPreviews();
     } catch (error) {
       if (!token) loginStatus.textContent = error.message;
       else statusBox.textContent = error.message;

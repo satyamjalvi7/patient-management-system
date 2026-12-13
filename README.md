@@ -20,8 +20,13 @@ SPRING_SQL_INIT_MODE=always
 
 The project includes a first-aid chat page for signed-in users. It accepts a text description,
 up to four JPEG/PNG images, and one video up to 30 seconds. Video is reduced to at most five
-frames locally; video audio is not analyzed. The default model is Ollama `gemma3:4b`, which supports both text and images.
-No external AI provider is called by this implementation.
+frames locally; video audio is not analyzed. The assistant is restricted to first-aid questions and
+refuses requests outside that scope. The default model is Ollama `gemma3:4b`, which supports both
+text and images. No external AI provider is called by this implementation.
+
+The page includes a new-chat reset, local model readiness status, upload previews and client-side
+limits, a response-language selector (English, Hindi, Marathi, Spanish, or French), and links to
+official first-aid resources. Server-side upload and authentication checks remain authoritative.
 
 ## Run it locally (macOS)
 

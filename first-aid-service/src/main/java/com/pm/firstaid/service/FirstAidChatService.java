@@ -18,6 +18,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class FirstAidChatService {
   private static final int MAX_TEXT = 4000;
   private static final int MAX_ATTACHMENTS = 5;
+  private static final Map<String, String> LANGUAGES = Map.of(
+      "en", "English", "hi", "Hindi", "mr", "Marathi", "es", "Spanish", "fr", "French");
   private static final List<String> RED_FLAGS = List.of(
       "not breathing", "stopped breathing", "can't breathe", "cannot breathe",
       "unconscious", "unresponsive", "severe bleeding", "bleeding heavily", "choking",
@@ -39,7 +41,7 @@ public class FirstAidChatService {
     this.provider = provider;
   }
 
-  public ChatReply reply(String message, String history, List<MultipartFile> uploads) {
+  public ChatReply reply(String message, String history, String languageCode, List<MultipartFile> uploads) {
     List<MultipartFile> files = uploads == null ? List.of() : uploads.stream()
         .filter(file -> file != null && !file.isEmpty()).toList();
     String text = message == null ? "" : message.strip();
@@ -51,6 +53,10 @@ public class FirstAidChatService {
     }
     if (text.isEmpty() && files.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a message or attach a file.");
+    }
+    String language = LANGUAGES.get(languageCode == null ? "en" : languageCode);
+    if (language == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a supported language.");
     }
     if (!capacity.tryAcquire()) {
       throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
@@ -67,7 +73,12 @@ public class FirstAidChatService {
             "External model support is not configured. The assistant is set up for local Ollama only.");
       }
       List<AttachmentProcessor.ProcessedImage> images = attachmentsProcessor.process(files);
-      String answer = ollama.chat(text, safeHistory(history), images);
+      OllamaClient.ModelReply modelReply = ollama.chat(text, safeHistory(history), images, language);
+      if (!modelReply.inFirstAidScope()) {
+        return new ChatReply("I can help only with basic first-aid questions about an injury or sudden illness. "
+            + "For other topics, please use an appropriate service.", false, "out_of_scope");
+      }
+      String answer = modelReply.answer();
       boolean urgent = isEmergency(answer);
       if (urgent) {
         answer = "This may be an emergency. Call your local emergency number now and follow the "
@@ -77,6 +88,17 @@ public class FirstAidChatService {
     } finally {
       capacity.release();
     }
+  }
+
+  public ModelStatus status() {
+    if (!"ollama".equalsIgnoreCase(provider)) {
+      return new ModelStatus(false, false, "external", "External provider is not configured.");
+    }
+    OllamaClient.ModelStatus status = ollama.status();
+    String message = !status.ollamaAvailable() ? "Ollama is not responding. Start Ollama locally."
+        : !status.modelAvailable() ? "Model is missing. Download it with: ollama pull " + status.model()
+        : "Local model is ready.";
+    return new ModelStatus(status.ollamaAvailable(), status.modelAvailable(), status.model(), message);
   }
 
   private boolean isEmergency(String text) {
@@ -107,4 +129,5 @@ public class FirstAidChatService {
   }
 
   public record ChatReply(String answer, boolean emergency, String category) {}
+  public record ModelStatus(boolean ollamaAvailable, boolean modelAvailable, String model, String message) { }
 }
