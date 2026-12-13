@@ -16,6 +16,108 @@ SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092;
 SPRING_SQL_INIT_MODE=always
 ```
 
+# Local First-Aid Assistant
+
+The project includes a first-aid chat page for signed-in users. It accepts a text description,
+up to four JPEG/PNG images, and one video up to 30 seconds. Video is reduced to at most five
+frames locally; video audio is not analyzed. The default model is Ollama `gemma3:4b`, which supports both text and images.
+No external AI provider is called by this implementation.
+
+## Run it locally (macOS)
+
+Use Java 21 and Maven. Install/update Ollama and install FFmpeg for video support:
+
+```bash
+brew install ffmpeg
+brew install ollama   # only if Ollama is not already installed through its macOS app
+brew upgrade ollama  # update an existing Homebrew installation
+```
+
+If Ollama was installed through the macOS app instead of Homebrew, update it from the official
+[Ollama download page](https://ollama.com/download/mac). Quit an already-running old Ollama app
+before replacing it.
+
+The [Gemma 3 Ollama model](https://ollama.com/library/gemma3) requires Ollama 0.6 or later and
+downloads roughly 3.4 GB for the 4B model. This project host previously reported Ollama 0.40.21,
+so update Ollama and check `ollama --version` before continuing. If Ollama's
+macOS app is already running, leave it running and skip `ollama serve`. Otherwise, in Terminal 1:
+
+```bash
+ollama serve
+```
+
+In Terminal 2, download the local vision model:
+
+```bash
+ollama pull gemma3:4b
+```
+
+In Terminal 3, start the existing auth service (the local H2 database is in-memory and resets
+when this service stops):
+
+```bash
+cd auth-service
+export JWT_SECRET="$(openssl rand -base64 32)"
+export SPRING_DATASOURCE_URL='jdbc:h2:mem:authdb;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE'
+export SPRING_DATASOURCE_USERNAME=sa
+export SPRING_DATASOURCE_PASSWORD=
+export SPRING_JPA_HIBERNATE_DDL_AUTO=update
+export SPRING_JPA_DEFER_DATASOURCE_INITIALIZATION=true
+export SPRING_SQL_INIT_MODE=always
+mvn spring-boot:run
+```
+
+In Terminal 4, start the assistant:
+
+```bash
+cd first-aid-service
+AUTH_SERVICE_URL=http://localhost:4005 OLLAMA_BASE_URL=http://localhost:11434 OLLAMA_MODEL=gemma3:4b mvn spring-boot:run
+```
+
+In Terminal 5, start the API gateway (the patient-service route is configured for the existing
+local service on port 4000; the assistant itself only needs auth and Ollama):
+
+```bash
+cd api-gateway
+AUTH_SERVICE_URL=http://localhost:4005 PATIENT_SERVICE_URL=http://localhost:4000 FIRST_AID_SERVICE_URL=http://localhost:4006 mvn spring-boot:run
+```
+
+Open [http://localhost:4004/first-aid/](http://localhost:4004/first-aid/) and sign in with the
+repository's demo account `testuser@test.com` / `password123`. This is a demo credential only;
+replace it and create individual accounts before letting other people use the system. Keep all
+five terminal processes running while using the page. Use Ctrl+C in each terminal to stop them.
+
+If you see `No plugin found for prefix 'protobuf'`, you ran a Maven command from the repository
+root. The repository has no root Maven project. For the patient-service protobuf commands, first
+run `cd patient-service`, then `mvn clean compile` or `mvn spring-boot:run`.
+
+## Privacy and safety
+
+- The assistant endpoint requires a valid project JWT. The service also checks the JWT with the
+  auth service, even when reached without the gateway.
+- Text, conversation history, images, and video are not written to a database or application
+  logs. Video is held in a temporary directory and deleted after frame extraction. The browser
+  keeps the short conversation only in memory; signing out or closing the tab clears it.
+- Images are checked, resized, and re-encoded to remove embedded metadata. Limits are 4,000 text
+  characters, four images (5 MB each), one video (20 MB and 30 seconds), and five extracted frames.
+- This is general educational first-aid assistance, not a diagnostic or emergency service. The
+  user should call their local emergency number for danger or rapidly worsening symptoms, and
+  follow a dispatcher or trained medical professional. The built-in text red-flag screen is only
+  a fallback; it cannot assess emergencies reliably, especially from images/video.
+- Only trained/test users should try it with non-identifying examples until the feature has been
+  clinically and security reviewed. Do not upload patient names, faces, records, or other
+  identifying information.
+
+## External model support (future work)
+
+External providers are intentionally not implemented or called yet. `FIRST_AID_PROVIDER` defaults
+to `ollama`; setting it to `external` currently returns a clear unavailable response. To add an
+external API later, implement and review a provider adapter, document the provider and data
+retention terms, send only the minimum necessary content over TLS, keep API keys on the server in
+a secret manager/environment (never in the page or source control), and obtain the user's informed
+consent before uploading text or media to that provider. No external API key is needed for the
+current local Ollama setup.
+
 # Billing Service
 
 ---

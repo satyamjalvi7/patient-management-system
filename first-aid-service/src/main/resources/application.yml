@@ -1,0 +1,25 @@
+server:
+  port: ${SERVER_PORT:4006}
+  error:
+    include-message: always
+spring:
+  application:
+    name: first-aid-service
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 42MB
+      file-size-threshold: 1MB
+  mvc:
+    async:
+      request-timeout: 180000
+first-aid:
+  provider: ${FIRST_AID_PROVIDER:ollama}
+auth:
+  service:
+    url: ${AUTH_SERVICE_URL:http://localhost:4005}
+ollama:
+  base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+  model: ${OLLAMA_MODEL:gemma3:4b}
+server.tomcat:
+  max-swallow-size: 42MB

@@ -1,6 +1,10 @@
 server:
   port: 4004 # Gateway listens on port 4004
 
+auth:
+  service:
+    url: ${AUTH_SERVICE_URL:http://host.docker.internal:4005}
+
 spring:
   cloud:
     gateway:
@@ -30,8 +34,23 @@ spring:
             - RewritePath=/api-docs/patients,/v3/api-docs
 
         - id: api-docs-auth-route
-          uri: http:/host.docker.internal:4005
+          uri: http://host.docker.internal:4005
           predicates:
             - Path=/api-docs/auth
           filters:
             - RewritePath=/api-docs/auth,/v3/api-docs
+
+        - id: first-aid-ui-route
+          uri: ${FIRST_AID_SERVICE_URL:http://first-aid-service:4006}
+          predicates:
+            - Path=/first-aid/**
+          filters:
+            - StripPrefix=1
+
+        - id: first-aid-api-route
+          uri: ${FIRST_AID_SERVICE_URL:http://first-aid-service:4006}
+          predicates:
+            - Path=/api/first-aid/**
+          filters:
+            - StripPrefix=2
+            - JwtValidation
