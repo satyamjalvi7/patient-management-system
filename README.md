@@ -18,15 +18,25 @@ SPRING_SQL_INIT_MODE=always
 
 # Local First-Aid Assistant
 
-The project includes a first-aid chat page for signed-in users. It accepts a text description,
-up to four JPEG/PNG images, and one video up to 30 seconds. Video is reduced to at most five
-frames locally; video audio is not analyzed. The assistant is restricted to first-aid questions and
-refuses requests outside that scope. The default model is Ollama `gemma3:4b`, which supports both
-text and images. No external AI provider is called by this implementation.
+The project includes an optional first-aid chat page for signed-in users. It accepts a text
+description, up to four JPEG/PNG images, and one video up to 30 seconds. Video is reduced to at
+most five frames locally; video audio is not analyzed. The default model is Ollama `gemma3:4b`,
+which supports text and images. No external AI provider is called by this implementation.
 
-The page includes a new-chat reset, local model readiness status, upload previews and client-side
-limits, a response-language selector (English, Hindi, Marathi, Spanish, or French), and links to
-official first-aid resources. Server-side upload and authentication checks remain authoritative.
+### Assistant features
+
+- **First-aid-only scope:** the model must label each request `first_aid` or `out_of_scope` in its
+  structured response. The service replaces out-of-scope answers with a fixed refusal. This is an
+  AI guard, not a guarantee; the model can still misclassify a request. The assistant is optional
+  and does not replace the patient-management system's core functions.
+- **New chat:** clears the in-memory conversation without requiring the user to sign out.
+- **Upload preview and validation:** shows local image/video previews and checks file type, count,
+  size, and video length before sending. The service repeats authoritative checks on the server.
+- **Local model status:** after sign-in, checks whether Ollama responds and whether the configured
+  model is downloaded; it displays the next setup step if either is missing.
+- **Language selector:** requests answers in English, Hindi, Marathi, Spanish, or French.
+- **Trusted resources:** links to [Indian Red Cross first-aid resources](https://www.indianredcross.org/ircs/program/firstaid/)
+  and [American Red Cross first-aid steps](https://www.redcross.org/take-a-class/first-aid/performing-first-aid/first-aid-steps).
 
 ## Run it locally (macOS)
 
